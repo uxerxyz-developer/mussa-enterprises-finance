@@ -5,6 +5,7 @@ import {
   ListOrdered, Maximize2, Receipt, RotateCcw, ShoppingCart, BadgeDollarSign, Users, Wallet, Zap, FileText,
 } from "lucide-react";
 import { EntryForm } from "@/components/app/EntryForm";
+import { ExpenseForm } from "./expenses";
 import { TreasuryCard } from "@/components/app/TreasuryCard";
 import { ChequeStatusCard } from "@/components/app/ChequeStatusCard";
 import { QuickActions } from "@/components/app/QuickActions";
@@ -237,6 +238,7 @@ const WIDGETS: Record<WidgetId, { to?: string; render: (c: Ctx) => ReactNode }> 
 
 function Dashboard() {
   const stats = useStats();
+  const d = useData();
   const { layout, editing, drawer } = useDashboard();
   const navigate = useNavigate();
   const [entryType, setEntryType] = useState<EntryType>();
@@ -329,7 +331,7 @@ function Dashboard() {
       <Dialog open={!!entryType} onOpenChange={(o) => !o && setEntryType(undefined)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
           <DialogHeader><DialogTitle>{entryType ? (ENTRY_TYPES[entryType].action ?? ENTRY_TYPES[entryType].label) : ""}</DialogTitle></DialogHeader>
-          {entryType && <EntryForm key={entryType} defaultType={entryType} onSaved={() => setEntryType(undefined)} onCancel={() => setEntryType(undefined)} />}
+          {entryType === "expense" ? <ExpenseForm d={d} categories={d.categories.filter((c) => c.selectable !== false)} onDone={() => setEntryType(undefined)} /> : entryType && <EntryForm key={entryType} defaultType={entryType} onSaved={() => setEntryType(undefined)} onCancel={() => setEntryType(undefined)} />}
         </DialogContent>
       </Dialog>
       <Dialog open={newAcc} onOpenChange={setNewAcc}>

@@ -27,29 +27,26 @@ export function Ring({ parts, colors, masked, className, stroke = 14, label, chi
 }
 
 /** Soften a short series so the line becomes a gentle wave, not a zig-zag: two light moving averages, then at most 8 points. */
-function softSeries(v: number[], n = 10): number[] {
-  if (v.length < 3) return v;
-  const ma = (a: number[]) => a.map((_, i) => (a[Math.max(0, i - 1)]! + a[i]! + a[Math.min(a.length - 1, i + 1)]!) / 3);
-  const s = ma(v);
-  const m = Math.min(n, s.length);
-  return Array.from({ length: m }, (_, i) => {
-    const t = (i * (s.length - 1)) / (m - 1);
+function softSeries(v: number[], n = 14): number[] {
+  if (v.length <= n) return v;
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i * (v.length - 1)) / (n - 1);
     const lo = Math.floor(t);
-    const hi = Math.min(s.length - 1, lo + 1);
-    return s[lo]! + (s[hi]! - s[lo]!) * (t - lo);
+    const hi = Math.min(v.length - 1, lo + 1);
+    return v[lo]! + (v[hi]! - v[lo]!) * (t - lo);
   });
 }
 
 /** Small wavy trend line with an arrow head (top right of the Bank tile). `masked` (amounts hidden) shows a flat dashed line only. */
 export function Trend({ values, masked }: { values: number[]; masked?: boolean | undefined }) {
   const gid = `tre-t-${useId().replace(/:/g, "")}`;
-  const { d, end } = smoothPath(softSeries(values), 38, 22, 3);
+  const { d, end } = smoothPath(softSeries(values), 40, 22, 3);
   const up = values.length < 2 || values[values.length - 1]! >= values[0]!;
   const tail = up ? "var(--tre-cash)" : "var(--tre-pay)";
   const flat = masked || !d;
-  const tip = end ?? { x: 35, y: 11, angle: 0 };
+  const tip = end ?? { x: 37, y: 11, angle: 0 };
   return (
-    <svg width={44} height={22} viewBox="0 0 44 22" aria-hidden className="overflow-visible">
+    <svg width={48} height={22} viewBox="0 0 48 22" aria-hidden className="overflow-visible">
       <defs>
         <linearGradient id={gid} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0" style={{ stopColor: "var(--tre-bank)" }} />
@@ -57,11 +54,15 @@ export function Trend({ values, masked }: { values: number[]; masked?: boolean |
         </linearGradient>
       </defs>
       {masked ? (
-        <path d="M3 11 L35 11" fill="none" strokeWidth={1.6} strokeDasharray="3 4" className="tre-spark-mask" />
+        <path d="M3 11 L37 11" fill="none" strokeWidth={1.6} strokeDasharray="3 4" className="tre-spark-mask" />
       ) : (
         <>
-          <path d={flat ? "M3 11 L35 11" : d} fill="none" pathLength={1} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="tre-draw tre-glow" style={{ stroke: `url(#${gid})` }} />
-          <g transform={`translate(${tip.x} ${tip.y}) rotate(${tip.angle})`}><path d="M2.5 -3.2 L6.5 0 L2.5 3.2" fill="none" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: tail }} className="tre-glow" /></g>
+          <path d={flat ? "M3 11 L37 11" : d} fill="none" pathLength={1} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="tre-draw tre-glow" style={{ stroke: `url(#${gid})` }} />
+          {end && (
+            <g transform={`translate(${tip.x} ${tip.y}) rotate(${tip.angle})`}>
+              <path d="M-3 -3 L2.5 0 L-3 3" fill="none" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" style={{ stroke: tail }} className="tre-glow" />
+            </g>
+          )}
         </>
       )}
     </svg>

@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppShell } from "@/components/app/AppShell";
 import { Toaster } from "@/components/ui/toaster";
 import { registerServiceWorker } from "@/lib/register-sw";
+import { APP_VERSION } from "@/lib/version";
 
 function NotFoundComponent() {
   return (
@@ -81,6 +82,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "app-version", content: APP_VERSION },
       { title: "Mussa Enterprises — Cash Book & Ledger" },
       { name: "description", content: "Offline cash book, party ledgers, salaries and expenses for Mussa Enterprises." },
       { name: "theme-color", content: "#1f2a3d" },

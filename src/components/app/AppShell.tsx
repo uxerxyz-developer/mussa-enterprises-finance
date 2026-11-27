@@ -7,7 +7,7 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger 
 import { toast } from "@/lib/toast";
 import { PAGE_SEARCH, setPageSearch, usePageSearch } from "@/lib/page-search";
 import {
-  LayoutDashboard, ListOrdered, Users, BookOpen, Receipt, Wallet, ShieldCheck, Settings, LogOut, Search, Menu, Lock, Moon, Sun, ShoppingCart, BadgeDollarSign, HandCoins, RefreshCw, CloudUpload, Flame, Zap, Boxes, FileText, Pencil, Check, Mic, Palette, X, FileClock, Banknote,
+  LayoutDashboard, ListOrdered, Users, BookOpen, Receipt, Wallet, ShieldCheck, Settings, LogOut, Search, Menu, Lock, Moon, Sun, ShoppingCart, BadgeDollarSign, HandCoins, RefreshCw, CloudUpload, Flame, Zap, Boxes, FileText, Pencil, Check, Mic, Palette, X, FileClock, Banknote, Landmark,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,7 @@ import micLightIdle from "@/assets/mic-icon-v8-light-idle.png.asset.json";
 import micDarkIdle from "@/assets/mic-icon-v8-dark-idle.png.asset.json";
 import { backupToCloud, scheduleAutoBackup } from "@/lib/cloud";
 import { checkForUpdate } from "@/lib/update";
+import { useUpdateAvailable } from "@/lib/use-update";
 import { supabase } from "@/integrations/supabase/client";
 import { NavAccordion } from "./SidebarNav";
 import { VoiceSetupCard, VoiceSettingsSheet } from "./voice/VoiceSettings";
@@ -68,6 +69,7 @@ const NAV_GROUPS = [
   { title: "Reports & Financials", items: [
     { to: "/reports", label: "Financial Reports", icon: BookOpen },
     { to: "/opening", label: "Opening Balances", icon: BookOpen },
+    { to: "/owner-desk", label: "Owner Desk", icon: Landmark },
   ] },
   { title: "System & Administration", items: [
     { to: "/admin", label: "Admin Panel", icon: ShieldCheck },
@@ -315,7 +317,7 @@ function Shell({ onLogout, dark, onToggleTheme }: { onLogout: (full?: boolean) =
                     <SheetClose asChild>{voiceButton()}</SheetClose>
                     <SheetClose asChild>{editButton()}</SheetClose>
                     <SheetClose asChild>
-                      <button onClick={() => checkForUpdate(true)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-sidebar-accent"><RefreshCw className="h-4 w-4" /> Check for updates</button>
+                      <button onClick={() => checkForUpdate(true)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-sidebar-accent"><RefreshCw className="h-4 w-4" /> Check for updates<UpdateDot /></button>
                     </SheetClose>
                   </div>
                 </SheetContent>
@@ -795,4 +797,10 @@ function SyncButton() {
     setBusy(false);
   };
   return <button onClick={run} disabled={busy} aria-label="Backup & sync" title="Backup & sync" className="p-2 text-muted-foreground hover:text-foreground">{busy ? <RefreshCw className="h-5 w-5 animate-spin" /> : <CloudUpload className="h-5 w-5" />}</button>;
+}
+
+
+function UpdateDot() {
+  const on = useUpdateAvailable();
+  return on ? <span className="ml-auto h-2 w-2 rounded-full bg-primary animate-pulse" aria-label="Update available" /> : null;
 }

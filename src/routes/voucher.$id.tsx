@@ -5,8 +5,9 @@ import { toast } from "@/lib/toast";
 import { shareElementAsImage } from "@/lib/share-pdf";
 import { Button } from "@/components/ui/button";
 import { PrintHeader } from "@/components/app/inputs";
-import { useData, liveEntries, signedForAccount, balanceClass, fundName, ENTRY_TYPES, METHODS } from "@/lib/db";
+import { useData, liveEntries, signedForAccount, balanceClass, bouncedLinesAmount, entryState, fundName, paymentLines, ENTRY_TYPES, METHODS } from "@/lib/db";
 import { amountInWords, fmtDate, fmtPKR, fmtTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/voucher/$id")({
   head: () => ({
@@ -32,34 +33,41 @@ function Row({ label, value }: { label: string; value?: string | undefined }) {
   );
 }
 
-/** Cheque / online payment details as a small table, so several cheques can be listed one per row later. */
-function PaymentTable({ numberLabel, rows }: { numberLabel: string; rows: { no: string; bank: string; amount: number }[] }) {
+/** Payment details as a small table — one row per cash/bank/cheque line. A legacy voucher always has
+ *  exactly one row (as before); a multi-line voucher can have several, each with its own status. */
+function PaymentTable({ rows, numberLabel = "Cheque #" }: { rows: { no?: string | undefined; label: string; amount: number; state: "cleared" | "pending" | "bounced" }[]; numberLabel?: string }) {
   const multi = rows.length > 1;
-  const total = rows.reduce((t, r) => t + r.amount, 0);
+  const anyNo = rows.some((r) => r.no);
+  const anyNotCleared = rows.some((r) => r.state !== "cleared");
+  const effective = rows.filter((r) => r.state !== "bounced").reduce((t, r) => t + r.amount, 0);
   return (
     <div className="border-b py-2 text-sm">
       <table className="w-full border text-left">
         <thead className="bg-surface text-xs uppercase tracking-wide text-muted-foreground">
           <tr>
-            <th className="px-2 py-1.5 font-medium">{numberLabel}</th>
-            <th className="px-2 py-1.5 font-medium">Bank</th>
+            {anyNo && <th className="px-2 py-1.5 font-medium">{numberLabel}</th>}
+            <th className="px-2 py-1.5 font-medium">Detail</th>
+            {anyNotCleared && <th className="px-2 py-1.5 font-medium">Status</th>}
             {multi && <th className="px-2 py-1.5 text-right font-medium">Amount</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} className="border-t">
-              <td className="num px-2 py-1.5 font-medium">{r.no || "—"}</td>
-              <td className="px-2 py-1.5 font-medium">{r.bank || "—"}</td>
-              {multi && <td className="num px-2 py-1.5 text-right font-medium">{fmtPKR(r.amount)}</td>}
+              {anyNo && <td className="num px-2 py-1.5 font-medium">{r.no || "—"}</td>}
+              <td className={cn("px-2 py-1.5 font-medium", r.state === "bounced" && "text-destructive line-through")}>{r.label}</td>
+              {anyNotCleared && <td className="px-2 py-1.5">
+                {r.state === "bounced" ? <span className="font-semibold uppercase text-destructive">Bounced</span> : r.state === "pending" ? <span className="text-muted-foreground">Pending</span> : null}
+              </td>}
+              {multi && <td className={cn("num px-2 py-1.5 text-right font-medium", r.state === "bounced" && "text-destructive line-through")}>{fmtPKR(r.amount)}</td>}
             </tr>
           ))}
         </tbody>
         {multi && (
           <tfoot>
             <tr className="border-t-2 font-semibold">
-              <td colSpan={2} className="px-2 py-1.5">Total</td>
-              <td className="num px-2 py-1.5 text-right">{fmtPKR(total)}</td>
+              <td colSpan={(anyNo ? 1 : 0) + 1 + (anyNotCleared ? 1 : 0)} className="px-2 py-1.5">Total{anyNotCleared ? " (effective)" : ""}</td>
+              <td className="num px-2 py-1.5 text-right">{fmtPKR(effective)}</td>
             </tr>
           </tfoot>
         )}
@@ -79,9 +87,15 @@ function VoucherPage() {
   const previousBalance = a ? liveEntries(d).filter((x) => x.accountId === a.id && (x.date < e.date || (x.date === e.date && x.voucherNo < e.voucherNo))).reduce((balance, x) => balance + signedForAccount(x), a.openingBalance) : 0;
   const paymentNumber = e.method === "cheque" ? e.chequeNo : e.method === "online" ? e.reference : undefined;
   const bankDetails = e.type === "transfer" ? `${fundName(d, e.bankId ?? "cash")} → ${fundName(d, e.toBankId ?? "cash")}${e.reference ? ` — ${e.reference}` : ""}` : [e.bankId ? fundName(d, e.bankId) : e.bank?.trim(), paymentNumber?.trim()].filter(Boolean).join(" — ");
-  // One row per cheque / online payment (entries currently store a single one).
-  const payBank = (e.bankId ? fundName(d, e.bankId) : e.bank?.trim()) || "";
-  const payRows = e.type !== "transfer" && (payBank || paymentNumber?.trim()) ? [{ no: paymentNumber?.trim() ?? "", bank: payBank, amount: e.amount }] : [];
+  // Legacy (non-panel) vouchers: exactly the original one-row-if-any behaviour, unchanged.
+  const legacyPayBank = (e.bankId ? fundName(d, e.bankId) : e.bank?.trim()) || "";
+  const legacyPayRows = !e.usesPaymentPanel && e.type !== "transfer" && (legacyPayBank || paymentNumber?.trim())
+    ? [{ no: paymentNumber?.trim(), label: legacyPayBank, amount: e.amount, state: entryState(e) }] : [];
+  // New-panel vouchers: every cash/bank/cheque line, each with its own status.
+  const panelPayRows = e.usesPaymentPanel && e.type !== "transfer" ? paymentLines(d, e).map((l) => ({ no: l.chequeNo, label: l.label, amount: l.amount, state: l.state })) : [];
+  const payRows = e.usesPaymentPanel ? panelPayRows : legacyPayRows;
+  const bounced = e.usesPaymentPanel ? bouncedLinesAmount(e) : e.chequeStatus === "bounced" ? e.amount : 0;
+  const bouncedCount = e.usesPaymentPanel ? payRows.filter((r) => r.state === "bounced").length : e.chequeStatus === "bounced" ? 1 : 0;
   const meta = ENTRY_TYPES[e.type];
   const title = meta.flow === "in" ? "Receipt Voucher" : meta.flow === "out" ? "Payment Voucher" : `${meta.label} Voucher`;
 
@@ -103,7 +117,13 @@ function VoucherPage() {
       </div>
       <div ref={ref} className="print-area rounded-lg border bg-card p-8">
         <PrintHeader always title={title} sub={`V-${e.voucherNo}`} />
-        {e.chequeStatus === "bounced" && <div className="mb-3 rounded bg-danger-soft px-3 py-1.5 text-sm font-medium text-destructive">Cheque BOUNCED — this voucher has no effect on the party balance.</div>}
+        {bounced > 0 && (
+          <div className="mb-3 rounded bg-danger-soft px-3 py-1.5 text-sm font-medium text-destructive">
+            {!e.usesPaymentPanel
+              ? "Cheque BOUNCED — this voucher has no effect on the party balance."
+              : `${bouncedCount} of ${payRows.length} cheque${payRows.length > 1 ? "s" : ""} bounced — Rs ${bounced.toLocaleString("en-PK")} excluded from the total.`}
+          </div>
+        )}
         {e.deletedAt && <div className="mb-3 rounded bg-danger-soft px-3 py-1.5 text-sm text-destructive">This voucher has been deleted.</div>}
         <Row label="Date / Time" value={`${fmtDate(e.date)} · ${fmtTime(e.createdAt)}`} />
         <Row label={meta.flow === "in" ? "Received From" : meta.flow === "out" ? "Paid To" : "Account"} value={a ? `${a.name} (${a.code})` : undefined} />
@@ -111,15 +131,15 @@ function VoucherPage() {
         <Row label="Particulars" value={e.particulars} />
         <Row label={e.type === "purchase" ? "Purchase Type" : "Sale Type"} value={e.type === "sale" || e.type === "purchase" ? e.payMode === "advance" || e.payMode === "net" ? (e.type === "purchase" ? "Net Purchase" : "Net Sale") : (e.type === "purchase" ? "Credit Purchase" : "Credit Sale") : undefined} />
         <Row label="Remarks" value={e.remarks} />
-        <Row label="Payment Method" value={e.method ? METHODS[e.method] : undefined} />
-        {(() => { const cs = e.type === "inward" ? e.tpCheques ?? [] : (e.forwardIds ?? []).map((id) => d.entries.flatMap((x) => x.tpCheques ?? []).find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c); return cs.length ? <Row label={e.type === "inward" ? "Third-party Cheques" : "Forwarded Cheques"} value={cs.map((c) => `${c.bank}${c.chequeNo ? ` #${c.chequeNo}` : ""} Rs ${c.amount.toLocaleString("en-PK")}`).join(", ") + (e.tpAmount && e.amount > e.tpAmount ? ` · Own funds Rs ${(e.amount - e.tpAmount).toLocaleString("en-PK")}` : "")} /> : null; })()}
+        {!e.usesPaymentPanel && <Row label="Payment Method" value={e.method ? METHODS[e.method] : undefined} />}
+        {!e.usesPaymentPanel && (() => { const cs = e.type === "inward" ? e.tpCheques ?? [] : (e.forwardIds ?? []).map((id) => d.entries.flatMap((x) => x.tpCheques ?? []).find((c) => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c); return cs.length ? <Row label={e.type === "inward" ? "Third-party Cheques" : "Forwarded Cheques"} value={cs.map((c) => `${c.bank}${c.chequeNo ? ` #${c.chequeNo}` : ""} Rs ${c.amount.toLocaleString("en-PK")}`).join(", ") + (e.tpAmount && e.amount > e.tpAmount ? ` · Own funds Rs ${(e.amount - e.tpAmount).toLocaleString("en-PK")}` : "")} /> : null; })()}
         {e.draft && <Row label="Status" value="DRAFT — not posted" />}
-        {e.type === "transfer" ? <Row label="Transfer" value={bankDetails || undefined} /> : payRows.length > 0 && <PaymentTable numberLabel={e.method === "cheque" ? "Cheque #" : "Ref #"} rows={payRows} />}
+        {e.type === "transfer" ? <Row label="Transfer" value={bankDetails || undefined} /> : payRows.length > 0 && <PaymentTable rows={payRows} numberLabel={!e.usesPaymentPanel && e.method !== "cheque" ? "Ref #" : "Cheque #"} />}
         {a && (() => {
           const eff = signedForAccount(e);
           const cur = previousBalance + eff;
           const bt = (b: number) => `${fmtPKR(Math.abs(b))} · ${balanceClass(a, b)}${b > 0 ? " (Dr)" : b < 0 ? " (Cr)" : ""}`;
-          const effText = e.deletedAt ? "Deleted — no effect" : e.chequeStatus === "bounced" ? "Cheque bounced — balance unchanged" : eff === 0 ? "No change to balance" : `${eff > 0 ? "+" : "−"} ${fmtPKR(Math.abs(eff))}`;
+          const effText = e.deletedAt ? "Deleted — no effect" : !e.usesPaymentPanel && e.chequeStatus === "bounced" ? "Cheque bounced — balance unchanged" : eff === 0 ? "No change to balance" : `${eff > 0 ? "+" : "−"} ${fmtPKR(Math.abs(eff))}`;
           return <>
             <Row label="Previous Balance" value={bt(previousBalance)} />
             <Row label="This Voucher" value={effText} />
@@ -129,9 +149,9 @@ function VoucherPage() {
         <div className="mt-6 rounded-md bg-surface p-4">
           <div className="flex items-baseline justify-between">
             <span className="text-sm uppercase tracking-wide text-muted-foreground">Amount</span>
-            <span className={e.chequeStatus === "bounced" ? "num text-2xl font-bold text-destructive line-through" : "num text-2xl font-bold"}>{fmtPKR(e.amount)}</span>
+            <span className={bounced > 0 && !e.usesPaymentPanel ? "num text-2xl font-bold text-destructive line-through" : "num text-2xl font-bold"}>{fmtPKR(e.amount)}</span>
           </div>
-          {e.chequeStatus === "bounced" && <div className="mt-1 text-right text-xs font-semibold uppercase text-destructive">Cheque Bounced</div>}
+          {bounced > 0 && <div className="mt-1 text-right text-xs font-semibold uppercase text-destructive">{e.usesPaymentPanel ? `Rs ${bounced.toLocaleString("en-PK")} Bounced` : "Cheque Bounced"}</div>}
           <div className="mt-1 text-right text-sm italic">{amountInWords(e.amount)}</div>
         </div>
         <div data-share-hide className="print-sign mt-20 grid grid-cols-3 gap-6 text-center text-xs">

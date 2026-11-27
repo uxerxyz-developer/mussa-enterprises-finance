@@ -84,10 +84,10 @@ function BanksPage() {
             </> : <>
               <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
               <Field label={dialog === "capital" ? "Received into" : "From"}>
-                <NativeSelect value={from} onChange={(e) => setFrom(e.target.value)}>{funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</NativeSelect>
+                <NativeSelect value={from} onChange={(e) => setFrom(e.target.value)}>{funds.map((f) => <option key={f.id} value={f.id}>{dialog === "transfer" ? `${f.name} · Rs ${f.closing.toLocaleString("en-PK")}` : f.name}</option>)}</NativeSelect>
               </Field>
               {dialog === "transfer" && <Field label="To">
-                <NativeSelect value={to} onChange={(e) => setTo(e.target.value)}><option value="">Select…</option>{funds.filter((f) => f.id !== from).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</NativeSelect>
+                <NativeSelect value={to} onChange={(e) => setTo(e.target.value)}><option value="">Select…</option>{funds.filter((f) => f.id !== from).map((f) => <option key={f.id} value={f.id}>{f.name} · Rs {f.closing.toLocaleString("en-PK")}</option>)}</NativeSelect>
               </Field>}
               <Field label="Amount (Rs)"><Input className="num text-right" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
               <Field label="Reference (optional)"><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>

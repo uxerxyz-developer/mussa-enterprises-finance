@@ -67,9 +67,9 @@ type BankChoice = { id: string; name: string };
 /** Common ways a bank is said aloud (checked in this order) -> the name used in the list. */
 const BANK_ALIASES: Array<[string, string]> = [
   ["mcbislamic", "MCB Islamic Bank"], ["habibmetro", "Habib Metropolitan Bank"], ["metropolitan", "Habib Metropolitan Bank"], ["alhabib", "Bank Al Habib"],
-  ["hbl", "Habib Bank Limited (HBL)"], ["habibbank", "Habib Bank Limited (HBL)"], ["alfalah", "Bank Alfalah"], ["falah", "Bank Alfalah"], ["alfala", "Bank Alfalah"],
-  ["ubl", "United Bank Limited (UBL)"], ["unitedbank", "United Bank Limited (UBL)"], ["mcb", "MCB Bank"], ["meezan", "Meezan Bank"], ["mezan", "Meezan Bank"],
-  ["allied", "Allied Bank Limited (ABL)"], ["abl", "Allied Bank Limited (ABL)"], ["nbp", "National Bank of Pakistan (NBP)"], ["nationalbank", "National Bank of Pakistan (NBP)"],
+  ["hbl", "Habib Bank (HBL)"], ["habibbank", "Habib Bank (HBL)"], ["alfalah", "Bank Alfalah"], ["falah", "Bank Alfalah"], ["alfala", "Bank Alfalah"],
+  ["ubl", "United Bank (UBL)"], ["unitedbank", "United Bank (UBL)"], ["mcb", "MCB Bank"], ["meezan", "Meezan Bank"], ["mezan", "Meezan Bank"],
+  ["allied", "Allied Bank (ABL)"], ["abl", "Allied Bank (ABL)"], ["nbp", "National Bank of Pakistan (NBP)"], ["nationalbank", "National Bank of Pakistan (NBP)"],
   ["faysal", "Faysal Bank"], ["askari", "Askari Bank"], ["soneri", "Soneri Bank"], ["jsbank", "JS Bank"], ["bop", "Bank of Punjab (BOP)"], ["punjab", "Bank of Punjab (BOP)"],
   ["khyber", "Bank of Khyber"], ["islami", "Bank Islami"], ["sindh", "Sindh Bank"], ["silk", "Silk Bank"], ["samba", "Samba Bank"], ["dubai", "Dubai Islamic Bank"],
   ["standardchartered", "Standard Chartered Bank"], ["baraka", "Al Baraka Bank"],

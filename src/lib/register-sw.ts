@@ -1,4 +1,7 @@
 /** SSR-safe Service Worker registration (production published app only). */
+import { checkForUpdate } from "./update";
+import { APP_VERSION } from "./version";
+
 function isPreviewHost(): boolean {
   const h = window.location.hostname.toLowerCase();
   const label = h.split(".")[0] ?? "";
@@ -13,6 +16,11 @@ async function unregisterAll() {
   } catch { /* ignore */ }
 }
 
+/** How often to silently check while the app stays open. */
+const CHECK_INTERVAL_MS = 20 * 60 * 1000; // 20 minutes
+/** Debounce: ignore triggers that fire within this window (focus + visibility often do). */
+const MIN_GAP_MS = 30 * 1000;
+
 export function registerServiceWorker() {
   if (typeof window === "undefined") return;
   if (!("serviceWorker" in navigator)) return;
@@ -21,26 +29,50 @@ export function registerServiceWorker() {
   const off = new URLSearchParams(window.location.search).get("sw") === "off";
   if (!import.meta.env.PROD || inIframe || isPreviewHost() || off) { void unregisterAll(); return; }
 
+  let lastCheck = 0;
+
+  /** Silent check: refetch sw.js + compare app signatures (toast only if newer). */
+  const runUpdateCheck = async (reg: ServiceWorkerRegistration | null) => {
+    const now = Date.now();
+    if (now - lastCheck < MIN_GAP_MS) return;
+    lastCheck = now;
+    try { await reg?.update(); } catch { /* offline, ignore */ }
+    void checkForUpdate(false);
+  };
+
   const register = async () => {
     try {
-      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      const reg = await navigator.serviceWorker.register(`/sw.js?v=${APP_VERSION}`, { scope: "/" });
+
+      // New SW found → check app signature immediately for a faster toast.
+      // NOTE: we do NOT auto-SKIP_WAITING here; the user decides via "Update Now".
+      // (applyUpdate() in update.ts sends SKIP_WAITING on user click.)
       reg.addEventListener("updatefound", () => {
-        const nw = reg.installing;
-        if (!nw) return;
-        nw.addEventListener("statechange", () => {
-          if (nw.state === "installed" && navigator.serviceWorker.controller) nw.postMessage("SKIP_WAITING");
-        });
+        void checkForUpdate(false);
       });
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (refreshing) return;
-        refreshing = true;
-        window.location.reload();
+
+      // 1) Check on launch.
+      void runUpdateCheck(reg);
+
+      // 2) Check periodically while the app stays open.
+      setInterval(() => void runUpdateCheck(reg), CHECK_INTERVAL_MS);
+
+      // 3) Check when the user returns to the app (mobile resume).
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") void runUpdateCheck(reg);
       });
+
+      // 4) Check on window focus (covers browsers where visibilitychange is flaky).
+      window.addEventListener("focus", () => void runUpdateCheck(reg));
+
+      // Note: the `controllerchange` reload logic lives in update.ts, guarded by
+      // `refreshing` + `hadController` so it fires at most once and never on
+      // first install. Keeping it in one place avoids double-reload races.
     } catch (err) {
       console.warn("[SW] registration failed:", err);
     }
   };
+
   if (document.readyState === "complete") void register();
   else window.addEventListener("load", () => void register(), { once: true });
 }

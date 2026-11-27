@@ -4,11 +4,11 @@ import { ArrowDownLeft, ArrowUpRight, CheckCircle2, FileText } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { playSound } from "@/lib/sounds";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { fundAmount, fundName, isNetPaid, liveEntries, updateEntry, useData, type ChequeStatus, type Entry } from "@/lib/db";
-/** Money coming in: a received payment or a net sale. Everything else tracked here (issued payment, net purchase) is going out. */
-const isIncoming = (e: Entry) => e.type === "inward" || e.type === "sale";
+import { chequeLines, liveEntries, markChequeLine, updateEntry, useData, type ChequeLine, type ChequeStatus, type Entry } from "@/lib/db";
 import { fmtDate, fmtPKR } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+type PendingItem = ChequeLine;
 
 /** Pending cheques start alerting once they stay unmarked longer than this. */
 export const CHEQUE_GRACE_MS = 30 * 60 * 1000;
@@ -36,30 +36,28 @@ export function ChequeStatusCard({ hidden }: { hidden: boolean }) {
   const d = useData();
   const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState(false);
-  const [confirm, setConfirm] = useState<{ e: Entry; s: ChequeStatus } | null>(null);
+  const [confirm, setConfirm] = useState<{ item: PendingItem; s: ChequeStatus } | null>(null);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
 
-  const pending = useMemo(
-    () => liveEntries(d).filter((e) => e.method === "cheque" && (e.chequeStatus ?? "pending") === "pending" && (e.type === "inward" || e.type === "outward" || isNetPaid(e)))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    [d],
-  );
+  const pending = useMemo(() => chequeLines(d, liveEntries(d)).filter((l) => l.state === "pending").sort((a, b) => a.entry.createdAt.localeCompare(b.entry.createdAt)), [d]);
   const name = (id?: string) => d.accounts.find((a) => a.id === id)?.name;
   const money = (v: number) => (hidden ? "Rs ••••••" : fmtPKR(v));
-  const rec = pending.filter(isIncoming);
-  const iss = pending.filter((e) => !isIncoming(e));
-  const overdue = pending.filter((e) => isChequeOverdue(e, now));
-  const recLate = overdue.some(isIncoming);
-  const issLate = overdue.some((e) => !isIncoming(e));
+  const rec = pending.filter((p) => p.incoming);
+  const iss = pending.filter((p) => !p.incoming);
+  const overdue = pending.filter((p) => isChequeOverdue(p.entry, now));
+  const recLate = overdue.some((p) => p.incoming);
+  const issLate = overdue.some((p) => !p.incoming);
   // A soft ping when a cheque newly becomes due while the app is open.
   const lastLate = useRef(overdue.length);
   useEffect(() => { if (overdue.length > lastLate.current) playSound("remind"); lastLate.current = overdue.length; }, [overdue.length]);
-  const sum = (l: Entry[]) => l.reduce((s, e) => s + fundAmount(e), 0);
-  const ordered = [...overdue, ...pending.filter((e) => !isChequeOverdue(e, now))];
+  const sum = (l: PendingItem[]) => l.reduce((s, p) => s + p.amount, 0);
+  const ordered = [...overdue, ...pending.filter((p) => !isChequeOverdue(p.entry, now))];
 
   const apply = () => {
     if (!confirm) return;
-    updateEntry(confirm.e.id, { chequeStatus: confirm.s });
+    const { item, s } = confirm;
+    if (item.lineId && item.field) markChequeLine(item.entry.id, item.lineId, item.field, s);
+    else updateEntry(item.entry.id, { chequeStatus: s });
     setConfirm(null);
   };
 
@@ -82,7 +80,7 @@ export function ChequeStatusCard({ hidden }: { hidden: boolean }) {
               <div className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-received"><ArrowDownLeft className="h-3.5 w-3.5" />Received {rec.length}</span><span className="num">{money(sum(rec))}</span></div>
               <div className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-paid"><ArrowUpRight className="h-3.5 w-3.5" />Issued {iss.length}</span><span className="num">{money(sum(iss))}</span></div>
             </div>
-            <div className="mt-auto pt-1 text-[10px] text-muted-foreground">Oldest pending: {ago(pending[0]!.createdAt, now)}</div>
+            <div className="mt-auto pt-1 text-[10px] text-muted-foreground">Oldest pending: {ago(pending[0]!.entry.createdAt, now)}</div>
           </>
         )}
       </button>
@@ -98,7 +96,7 @@ export function ChequeStatusCard({ hidden }: { hidden: boolean }) {
           {confirm ? (
             <div className="space-y-4">
               <dl className="divide-y rounded-lg border bg-surface text-sm">
-                {([["Type", isIncoming(confirm.e) ? "Received cheque" : "Issued cheque"], ["Party", name(confirm.e.accountId) ?? "—"], ["Cheque #", confirm.e.chequeNo || "—"], ["Bank", confirm.e.bankId ? fundName(d, confirm.e.bankId) : "—"], ["Amount", fmtPKR(confirm.e.amount)]] as const).map(([k, v]) => (
+                {([["Type", confirm.item.incoming ? "Received cheque" : "Issued cheque"], ["Party", name(confirm.item.entry.accountId) ?? "—"], ["Cheque #", confirm.item.chequeNo || "—"], ["Bank", confirm.item.bankLabel], ["Amount", fmtPKR(confirm.item.amount)]] as const).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-4 px-3 py-2"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{v}</dd></div>
                 ))}
               </dl>
@@ -111,26 +109,26 @@ export function ChequeStatusCard({ hidden }: { hidden: boolean }) {
             <p className="py-6 text-center text-sm text-muted-foreground">All cheques are up to date.</p>
           ) : (
             <div className="space-y-2">
-              {ordered.map((e) => {
-                const r = isIncoming(e);
+              {ordered.map((p) => {
+                const e = p.entry;
                 const late = isChequeOverdue(e, now);
                 return (
-                  <div key={e.id} className={cn("rounded-lg border border-l-4 bg-card p-3", r ? "border-l-received" : "border-l-paid")}>
+                  <div key={`${e.id}:${p.lineId ?? ""}`} className={cn("rounded-lg border border-l-4 bg-card p-3", p.incoming ? "border-l-received" : "border-l-paid")}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 text-sm font-semibold">
-                          {r ? <ArrowDownLeft className="h-4 w-4 shrink-0 text-received" /> : <ArrowUpRight className="h-4 w-4 shrink-0 text-paid" />}
+                          {p.incoming ? <ArrowDownLeft className="h-4 w-4 shrink-0 text-received" /> : <ArrowUpRight className="h-4 w-4 shrink-0 text-paid" />}
                           <span className="truncate">{name(e.accountId) ?? e.particulars}</span>
-                          {late && <Pulse tone={r ? "received" : "paid"} />}
+                          {late && <Pulse tone={p.incoming ? "received" : "paid"} />}
                         </div>
-                        <div className="mt-0.5 text-xs text-muted-foreground">{r ? "Received" : "Issued"} · #{e.chequeNo || "—"} · {fmtDate(e.date)} · Pending {ago(e.createdAt, now)}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{p.incoming ? "Received" : "Issued"} · #{p.chequeNo || "—"} · {p.bankLabel} · {fmtDate(e.date)} · Pending {ago(e.createdAt, now)}</div>
                       </div>
-                      <div className="num shrink-0 text-sm font-semibold">{fmtPKR(e.amount)}</div>
+                      <div className="num shrink-0 text-sm font-semibold">{fmtPKR(p.amount)}</div>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
                       <Button asChild size="sm" variant="ghost" className="mr-auto h-8 px-2 text-xs"><Link to="/voucher/$id" params={{ id: e.id }}><FileText className="h-3.5 w-3.5" /> Voucher</Link></Button>
-                      <Button size="sm" variant="outline" className="h-8 border-paid/40 text-paid" onClick={() => setConfirm({ e, s: "bounced" })}>Bounce</Button>
-                      <Button size="sm" variant="success" className="h-8" onClick={() => setConfirm({ e, s: "cleared" })}>Clear</Button>
+                      <Button size="sm" variant="outline" className="h-8 border-paid/40 text-paid" onClick={() => setConfirm({ item: p, s: "bounced" })}>Bounce</Button>
+                      <Button size="sm" variant="success" className="h-8" onClick={() => setConfirm({ item: p, s: "cleared" })}>Clear</Button>
                     </div>
                   </div>
                 );

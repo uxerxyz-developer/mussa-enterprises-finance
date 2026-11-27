@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Field, NativeSelect, TitleInput } from "./inputs";
 import { useNamePrompt } from "./NameDialog";
 import { addAccount, addAccountType, accountTypeLabel, previewCode, searchAccounts, updateAccount, useData, ACCOUNT_TYPES, type Account, type AccountType } from "@/lib/db";
+import { fmtDate, todayISO } from "@/lib/format";
 
 export function AccountForm({ initial, onSaved }: { initial?: Account; onSaved?: (a?: Account) => void }) {
   const d = useData();
@@ -20,6 +21,7 @@ export function AccountForm({ initial, onSaved }: { initial?: Account; onSaved?:
   const [phone, setPhone] = useState(initial?.phone ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
   const [opening, setOpening] = useState(initial ? String(initial.openingBalance || "") : "");
+  const [startDate, setStartDate] = useState(initial?.createdAt ? initial.createdAt.slice(0, 10) : todayISO());
   const similar = !initial && name.trim().length >= 2 ? searchAccounts(d, name, 4, type || undefined) : [];
 
   const submit = (e: React.FormEvent) => {
@@ -28,7 +30,8 @@ export function AccountForm({ initial, onSaved }: { initial?: Account; onSaved?:
     if (!name.trim()) { fieldError("f-accname", "Account name is required"); return; }
     const openingAmount = Math.abs(Number(opening.replace(/,/g, "")) || 0);
     if (type !== "worker" && openingAmount > 0 && !balanceSide) { fieldError("f-balside", "Please select the balance type"); return; }
-    const payload = { name: name.trim(), type, title: title.trim(), fixedWages: Number(wages.replace(/,/g, "")) || undefined, idCard: idCard.trim(), phone: phone.trim(), address: address.trim(), openingBalance: balanceSide === "payable" ? -openingAmount : openingAmount };
+    const createdAtIso = startDate ? `${startDate}T00:00:00.000Z` : new Date().toISOString();
+    const payload = { name: name.trim(), type, title: title.trim(), fixedWages: Number(wages.replace(/,/g, "")) || undefined, idCard: idCard.trim(), phone: phone.trim(), address: address.trim(), openingBalance: balanceSide === "payable" ? -openingAmount : openingAmount, createdAt: createdAtIso };
     const save = () => {
     if (initial) {
       updateAccount(initial.id, payload);
@@ -37,13 +40,14 @@ export function AccountForm({ initial, onSaved }: { initial?: Account; onSaved?:
     } else {
       const a = addAccount(payload);
       toast.success(`Account created · ${a.code}`);
-      setName(""); setPhone(""); setAddress(""); setOpening(""); setBalanceSide("");
+      setName(""); setPhone(""); setAddress(""); setOpening(""); setBalanceSide(""); setStartDate(todayISO());
       onSaved?.(a);
     }
     };
     const rows: ConfirmRow[] = [
       ["Account Type", accountTypeLabel(d, type)], ["Name", payload.name],
       ["Short ID", initial ? initial.code : previewCode(payload.name)],
+      ["Start Date", startDate ? fmtDate(startDate) : undefined],
       ["Fixed Wages", type === "worker" && payload.fixedWages ? `Rs ${payload.fixedWages.toLocaleString("en-PK")}` : undefined],
       ["ID Card", type === "worker" ? payload.idCard : undefined],
       ["Phone", payload.phone], ["Address", payload.address],
@@ -88,9 +92,14 @@ export function AccountForm({ initial, onSaved }: { initial?: Account; onSaved?:
         <Field label="Fixed Wages (optional)"><Input inputMode="decimal" value={wages} onChange={(e) => setWages(e.target.value.replace(/[^0-9.,]/g, ""))} /></Field>
         <Field label="ID Card No. (optional)"><Input value={idCard} onChange={(e) => setIdCard(e.target.value)} /></Field>
       </div>}
-      <Field label="Phone (optional)">
-        <Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Account Opening / Start Date">
+          <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        </Field>
+        <Field label="Phone (optional)">
+          <Input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </Field>
+      </div>
       <Field label="Address (optional)">
         <TitleInput value={address} onValueChange={setAddress} />
       </Field>

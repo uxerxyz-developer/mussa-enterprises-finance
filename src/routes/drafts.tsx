@@ -1,9 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/app/inputs";
+import { EntryForm } from "@/components/app/EntryForm";
+import { PinActionDialog } from "@/components/app/PinActionDialog";
 import { toast } from "@/lib/toast";
-import { draftEntries, postDraft, useData, ENTRY_TYPES } from "@/lib/db";
+import { draftEntries, postDraft, useData, ENTRY_TYPES, type Entry } from "@/lib/db";
 import { fmtDate, fmtPKR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +31,8 @@ function Drafts() {
   const d = useData();
   const drafts = useMemo(() => draftEntries(d).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [d]);
   const total = drafts.reduce((s, e) => s + e.amount, 0);
+  const [pendingPin, setPendingPin] = useState<Entry | null>(null);
+  const [editing, setEditing] = useState<Entry | null>(null);
   return (
     <div>
       <PageHeader title="Drafts" subtitle={`${drafts.length} pending · ${fmtPKR(total)}`} />
@@ -35,23 +41,30 @@ function Drafts() {
         {drafts.map((e) => {
           const party = d.accounts.find((a) => a.id === e.accountId)?.name;
           return (
-            <Link key={e.id} to="/voucher/$id" params={{ id: e.id }} className={cn("flex items-center justify-between gap-3 rounded-lg border border-l-[5px] border-dashed bg-card p-3 shadow-sm", BAR[e.type] ?? "border-l-primary")}>
-              <div className="min-w-0">
+            <div key={e.id} className={cn("flex items-center justify-between gap-3 rounded-lg border border-l-[5px] border-dashed bg-card p-3 shadow-sm", BAR[e.type] ?? "border-l-primary")}>
+              <Link to="/voucher/$id" params={{ id: e.id }} className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{party ?? ENTRY_TYPES[e.type].label}</div>
                 <div className="select-text truncate text-xs text-muted-foreground">V-{e.voucherNo} · {e.type === "inward" ? "Received" : e.type === "outward" ? "Issued" : ENTRY_TYPES[e.type].label} · {fmtDate(e.date)}</div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="num text-sm font-semibold">{fmtPKR(e.amount)}</span>
-                <Button size="sm" onClick={(ev) => {
-                  ev.preventDefault(); ev.stopPropagation();
+              </Link>
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="num mr-1 text-sm font-semibold">{fmtPKR(e.amount)}</span>
+                <Button variant="ghost" size="icon" title="Edit · PIN required" aria-label={`Edit voucher V-${e.voucherNo}`} onClick={() => setPendingPin(e)}><Pencil /></Button>
+                <Button size="sm" onClick={() => {
                   const r = postDraft(e.id);
                   if (r.ok) toast.success(`V-${e.voucherNo} posted to ledgers`); else toast.error(r.error);
                 }}>Post to Ledgers</Button>
               </div>
-            </Link>
+            </div>
           );
         })}
       </div>
+      <PinActionDialog action={pendingPin ? "edit" : null} onClose={() => setPendingPin(null)} onVerified={() => { setEditing(pendingPin); setPendingPin(null); }} />
+      <Dialog open={!!editing} onOpenChange={(open) => { if (!open) setEditing(null); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+          <DialogHeader><DialogTitle>Edit Draft V-{editing?.voucherNo}</DialogTitle></DialogHeader>
+          {editing && <EntryForm key={editing.id} initial={editing} onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

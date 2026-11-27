@@ -27,3 +27,4 @@
 - In-app update checks run only from the explicit menu action, comparing loaded script filenames with a fresh page fetch; alerts expire and deduplicate so normal use is never interrupted.
 - Money balances come from fund ledgers (cash in hand vs each bank, src/lib/db.ts fundLedger) and party balances separately; sales/purchases never move funds, and only cleared cheques count toward available bank balance — this prevents double-counting.
 - Owner capital is a "capital" entry or an equity-flagged account, never a party payable; opening capital is derived as assets minus liabilities.
+- Owner Desk (/owner-desk) holds fixed assets, leased vehicles and bank facilities; their cash/bank moves are plain inward/outward entries with linkedId, never "expense", so factory P&L stays clean.

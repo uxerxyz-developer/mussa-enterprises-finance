@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, FileCheck2, Landmark, Wallet } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { accountBalance, entryState, fundAmount, fundList, fundName, liveAccounts, liveEntries, updateEntry, useData, type ChequeStatus } from "@/lib/db";
+import { accountBalance, chequeLines, fundList, liveAccounts, liveEntries, markChequeLine, updateEntry, useData, type ChequeLine, type ChequeStatus } from "@/lib/db";
 import { fmtDate, fmtPKR, todayISO } from "@/lib/format";
 import { haptic } from "@/lib/dashboard-layout";
 import { cn } from "@/lib/utils";
-import { dailySeries, shares } from "@/lib/treasury-series";
+import { bankMovementSeries, shares } from "@/lib/treasury-series";
 import { Bars, Ring, StatusDots, Trend } from "@/components/app/TreasuryViz";
 
 type Panel = "cash" | "bank" | "receivable" | "payable" | "cheques";
@@ -30,8 +30,8 @@ export function TreasuryCard({ editing, w }: { editing: boolean; w: number }) {
     const parties = liveAccounts(d).filter((a) => !a.equity).map((a) => ({ a, b: accountBalance(d, a.id) }));
     const receivables = parties.filter((p) => p.b > 0 && p.a.type !== "supplier" && p.a.type !== "worker").sort((x, y) => y.b - x.b);
     const payables = parties.filter((p) => p.b < 0 && p.a.type !== "buyer").map((p) => ({ ...p, b: -p.b })).sort((x, y) => y.b - x.b);
-    const cheques = live.filter((e) => e.method === "cheque").sort((a, b) => b.date.localeCompare(a.date));
-    const by = (st: ChequeStatus) => cheques.filter((e) => entryState(e) === st);
+    const cheques = chequeLines(d, live).sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+    const by = (st: ChequeStatus) => cheques.filter((c) => c.state === st);
     return {
       cash: all[0]!, banks: all.slice(1),
       bankTotal: all.slice(1).reduce((x, f) => x + f.bal, 0),
@@ -39,7 +39,7 @@ export function TreasuryCard({ editing, w }: { editing: boolean; w: number }) {
       recTotal: receivables.reduce((x, p) => x + p.b, 0), payTotal: payables.reduce((x, p) => x + p.b, 0),
       pending: by("pending"), cleared: by("cleared"), bounced: by("bounced"),
       // visuals only
-      activity: dailySeries(funds.slice(1), today, 30, 10),
+      activity: bankMovementSeries(funds.slice(1), today, 12),
       cashShare: shares([all[0]!.bal, all.slice(1).reduce((x, f) => x + f.bal, 0)]),
       recBars: receivables.slice(0, 6).map((p) => p.b),
       payParts: shares([...payables.slice(0, 3).map((p) => p.b), payables.slice(3).reduce((x, p) => x + p.b, 0)]),
@@ -47,7 +47,7 @@ export function TreasuryCard({ editing, w }: { editing: boolean; w: number }) {
   }, [d]);
 
   const m = (v: number) => (hidden ? "Rs ••••••" : fmtPKR(v));
-  const pendingAmt = s.pending.reduce((x, e) => x + fundAmount(e), 0);
+  const pendingAmt = s.pending.reduce((x, c) => x + c.amount, 0);
   const toggle = (e: React.MouseEvent) => {
     e.stopPropagation(); haptic(8);
     setHidden((h) => { localStorage.setItem(HIDE_KEY, h ? "0" : "1"); return !h; });
@@ -148,23 +148,26 @@ export function TreasuryCard({ editing, w }: { editing: boolean; w: number }) {
               ))}
             </div>
             {list.length === 0 ? <Empty t={`No ${tab} cheques.`} /> : <div className="divide-y">
-              {list.map((e) => (
-                <div key={e.id} className="py-2.5 text-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">{accName(e.accountId)}</div>
-                      <div className="truncate text-xs text-muted-foreground">
-                        Chq {e.chequeNo || "—"} · {e.bank || fundName(d, e.bankId ?? "")} · {fmtDate(e.date)} · {e.type === "inward" ? "Received" : "Issued"}
+              {list.map((c) => {
+                const mark = (status: ChequeStatus) => { haptic(10); if (c.lineId && c.field) markChequeLine(c.entry.id, c.lineId, c.field, status); else updateEntry(c.entry.id, { chequeStatus: status }); };
+                return (
+                  <div key={`${c.entry.id}:${c.lineId ?? ""}`} className="py-2.5 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">{accName(c.entry.accountId)}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          Chq {c.chequeNo || "—"} · {c.bankLabel} · {fmtDate(c.entry.date)} · {c.incoming ? "Received" : "Issued"}
+                        </div>
                       </div>
+                      <span className="num shrink-0 font-semibold">{m(c.amount)}</span>
                     </div>
-                    <span className="num shrink-0 font-semibold">{m(e.amount)}</span>
+                    {tab === "pending" && <div className="mt-2 flex gap-2">
+                      <button onClick={() => mark("cleared")} className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">Mark cleared</button>
+                      <button onClick={() => mark("bounced")} className="rounded-md border px-3 py-1 text-xs font-semibold text-destructive">Mark bounced</button>
+                    </div>}
                   </div>
-                  {tab === "pending" && <div className="mt-2 flex gap-2">
-                    <button onClick={() => { haptic(10); updateEntry(e.id, { chequeStatus: "cleared" }); }} className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">Mark cleared</button>
-                    <button onClick={() => { haptic(10); updateEntry(e.id, { chequeStatus: "bounced" }); }} className="rounded-md border px-3 py-1 text-xs font-semibold text-destructive">Mark bounced</button>
-                  </div>}
-                </div>
-              ))}
+                );
+              })}
             </div>}
           </>}
         </DialogContent>

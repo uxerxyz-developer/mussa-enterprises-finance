@@ -21,6 +21,7 @@ import { Route as EntriesRouteImport } from './routes/entries'
 import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as LoansRouteImport } from './routes/loans'
 import { Route as OpeningRouteImport } from './routes/opening'
+import { Route as OwnerDeskRouteImport } from './routes/owner-desk'
 import { Route as ProductionRouteImport } from './routes/production'
 import { Route as PurchasesRouteImport } from './routes/purchases'
 import { Route as ReportsRouteImport } from './routes/reports'
@@ -93,6 +94,11 @@ const OpeningRoute = OpeningRouteImport.update({
   path: '/opening',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OwnerDeskRoute = OwnerDeskRouteImport.update({
+  id: '/owner-desk',
+  path: '/owner-desk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductionRoute = ProductionRouteImport.update({
   id: '/production',
   path: '/production',
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/expenses': typeof ExpensesRoute
   '/loans': typeof LoansRoute
   '/opening': typeof OpeningRoute
+  '/owner-desk': typeof OwnerDeskRoute
   '/production': typeof ProductionRoute
   '/purchases': typeof PurchasesRoute
   '/reports': typeof ReportsRoute
@@ -187,6 +194,7 @@ export interface FileRoutesByTo {
   '/expenses': typeof ExpensesRoute
   '/loans': typeof LoansRoute
   '/opening': typeof OpeningRoute
+  '/owner-desk': typeof OwnerDeskRoute
   '/production': typeof ProductionRoute
   '/purchases': typeof PurchasesRoute
   '/reports': typeof ReportsRoute
@@ -213,6 +221,7 @@ export interface FileRoutesById {
   '/expenses': typeof ExpensesRoute
   '/loans': typeof LoansRoute
   '/opening': typeof OpeningRoute
+  '/owner-desk': typeof OwnerDeskRoute
   '/production': typeof ProductionRoute
   '/purchases': typeof PurchasesRoute
   '/reports': typeof ReportsRoute
@@ -240,6 +249,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/loans'
     | '/opening'
+    | '/owner-desk'
     | '/production'
     | '/purchases'
     | '/reports'
@@ -265,6 +275,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/loans'
     | '/opening'
+    | '/owner-desk'
     | '/production'
     | '/purchases'
     | '/reports'
@@ -290,6 +301,7 @@ export interface FileRouteTypes {
     | '/expenses'
     | '/loans'
     | '/opening'
+    | '/owner-desk'
     | '/production'
     | '/purchases'
     | '/reports'
@@ -316,6 +328,7 @@ export interface RootRouteChildren {
   ExpensesRoute: typeof ExpensesRoute
   LoansRoute: typeof LoansRoute
   OpeningRoute: typeof OpeningRoute
+  OwnerDeskRoute: typeof OwnerDeskRoute
   ProductionRoute: typeof ProductionRoute
   PurchasesRoute: typeof PurchasesRoute
   ReportsRoute: typeof ReportsRoute
@@ -415,6 +428,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OpeningRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/owner-desk': {
+      id: '/owner-desk'
+      path: '/owner-desk'
+      fullPath: '/owner-desk'
+      preLoaderRoute: typeof OwnerDeskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/production': {
       id: '/production'
       path: '/production'
@@ -508,6 +528,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExpensesRoute: ExpensesRoute,
   LoansRoute: LoansRoute,
   OpeningRoute: OpeningRoute,
+  OwnerDeskRoute: OwnerDeskRoute,
   ProductionRoute: ProductionRoute,
   PurchasesRoute: PurchasesRoute,
   ReportsRoute: ReportsRoute,

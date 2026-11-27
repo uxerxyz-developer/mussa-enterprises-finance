@@ -55,7 +55,19 @@ export function dailySeries(funds: FundRows[], today: string, days = 30, samples
   return out;
 }
 
-/** Smooth SVG line through the values inside a w x h box, plus the end point and its direction (degrees) for an arrow head. */
+/** Running combined bank balance after each cleared transaction (date, then voucher order), last `max` points — keeps every peak and valley. */
+type MoveRows = { opening: number; rows: { e: { date: string; voucherNo?: number }; delta: number; state: string }[] };
+export function bankMovementSeries(funds: MoveRows[], today: string, max = 12): number[] {
+  const start = funds.reduce((t, f) => t + f.opening, 0);
+  const rows = funds.flatMap((f) => f.rows).filter((r) => r.state === "cleared" && r.e.date <= today)
+    .sort((a, b) => a.e.date.localeCompare(b.e.date) || (a.e.voucherNo ?? 0) - (b.e.voucherNo ?? 0));
+  if (!rows.length) return [start, start];
+  let v = start; const out = [start];
+  for (const r of rows) { v += r.delta; out.push(v); }
+  return out.slice(-max);
+}
+
+/** Smooth SVG line through the values inside a w x h box, plus the end point and its direction (degrees) for an arrow head. Fritsch–Carlson monotone cubic spline: no overshoots, no fake dips or humps. */
 export function smoothPath(values: number[], w: number, h: number, pad_ = 3): { d: string; end: { x: number; y: number; angle: number } | null } {
   if (values.length < 2) return { d: "", end: null };
   const min = Math.min(...values);
@@ -63,16 +75,33 @@ export function smoothPath(values: number[], w: number, h: number, pad_ = 3): { 
   const X = (i: number) => pad_ + (i * (w - 2 * pad_)) / (values.length - 1);
   const Y = (v: number) => (span === 0 ? h / 2 : h - pad_ - ((v - min) / span) * (h - 2 * pad_));
   const P = values.map((v, i) => ({ x: X(i), y: Y(v) }));
-  const cy = (y: number) => Math.min(h - pad_, Math.max(pad_, y));
-  const f = (n: number) => n.toFixed(1);
-  let d = `M${f(P[0]!.x)} ${f(P[0]!.y)}`;
-  let c2 = P[0]!;
-  for (let i = 0; i < P.length - 1; i++) {
-    const p0 = P[i - 1] ?? P[i]!, p1 = P[i]!, p2 = P[i + 1]!, p3 = P[i + 2] ?? P[i + 1]!;
-    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: cy(p1.y + (p2.y - p0.y) / 6) };
-    c2 = { x: p2.x - (p3.x - p1.x) / 6, y: cy(p2.y - (p3.y - p1.y) / 6) };
-    d += ` C${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(p2.x)} ${f(p2.y)}`;
+  const n = P.length;
+  const dx: number[] = new Array(n - 1);
+  const s: number[] = new Array(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = P[i + 1]!.x - P[i]!.x;
+    s[i] = dx[i] === 0 ? 0 : (P[i + 1]!.y - P[i]!.y) / dx[i]!;
   }
-  const last = P[P.length - 1]!;
-  return { d, end: { x: last.x, y: last.y, angle: (Math.atan2(last.y - c2.y, last.x - c2.x) * 180) / Math.PI } };
+  const m: number[] = new Array(n).fill(0);
+  m[0] = s[0]!;
+  m[n - 1] = s[n - 2]!;
+  for (let i = 1; i < n - 1; i++) {
+    const a = s[i - 1]!, b = s[i]!;
+    m[i] = a * b <= 0 ? 0 : (a + b) / 2;
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const si = s[i]!;
+    if (si === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i]! / si, b = m[i + 1]! / si;
+    const q = a * a + b * b;
+    if (q > 9) { const t = 3 / Math.sqrt(q); m[i] = t * a * si; m[i + 1] = t * b * si; }
+  }
+  const f = (x: number) => x.toFixed(1);
+  let d = `M${f(P[0]!.x)} ${f(P[0]!.y)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const hh = dx[i]! / 3;
+    d += ` C${f(P[i]!.x + hh)} ${f(P[i]!.y + m[i]! * hh)} ${f(P[i + 1]!.x - hh)} ${f(P[i + 1]!.y - m[i + 1]! * hh)} ${f(P[i + 1]!.x)} ${f(P[i + 1]!.y)}`;
+  }
+  const last = P[n - 1]!;
+  return { d, end: { x: last.x, y: last.y, angle: (Math.atan2(m[n - 1]!, 1) * 180) / Math.PI } };
 }

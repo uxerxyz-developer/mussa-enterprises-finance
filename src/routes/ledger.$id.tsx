@@ -9,7 +9,7 @@ import { EntryForm } from "@/components/app/EntryForm";
 import { PinActionDialog } from "@/components/app/PinActionDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TypeBadge } from "@/components/app/EntriesTable";
-import { accountTypeLabel, balanceClass, deleteItems, liveEntries, signedForAccount, useData, workerLifetime, workerMonth, METHODS, ENTRY_TYPES, fundName, type Data, type Entry, type EntryType } from "@/lib/db";
+import { accountTypeLabel, balanceClass, deleteItems, isPartlyBounced, liveEntries, signedForAccount, useData, workerLifetime, workerMonth, METHODS, ENTRY_TYPES, fundName, type Data, type Entry, type EntryType } from "@/lib/db";
 import { downloadFile, fmtDate, fmtPKR, fmtTime, toCSV, todayISO } from "@/lib/format";
 import { amountNote, isBounced, payParts, type DetailPart } from "@/lib/ledger-display";
 import { cn } from "@/lib/utils";
@@ -146,6 +146,7 @@ function LedgerPage() {
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1 break-words text-sm">
             <div className="font-semibold">{a.name} <span className="num">({a.code})</span></div>
+            {a.createdAt && <div className="text-xs text-muted-foreground">Account Since: {fmtDate(a.createdAt.slice(0, 10))}</div>}
             {a.phone && <div>{a.phone}</div>}
             {a.address && <div>{a.address}</div>}
           </div>
@@ -180,6 +181,7 @@ function LedgerPage() {
         <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Type</dt>
           <dd>{accountTypeLabel(d, a.type)}</dd>
+          {a.createdAt && <><dt className="text-muted-foreground">Account Since</dt><dd>{fmtDate(a.createdAt.slice(0, 10))}</dd></>}
           {a.phone && <><dt className="text-muted-foreground">Contact</dt><dd className="select-text">{a.phone}</dd></>}
           {a.address && <><dt className="text-muted-foreground">Address</dt><dd>{a.address}</dd></>}
         </dl>
@@ -290,7 +292,7 @@ function LedgerPage() {
                        {partText(e) && <div className="mt-1">{partText(e)}</div>}
                        {trade && <div className="text-xs text-muted-foreground">{trade}</div>}
                        {e.remarks && <div className="text-xs text-muted-foreground">Remarks: {e.remarks}</div>}
-                       {note.length > 0 && <div className={cn("text-xs", isBounced(e) ? "font-medium text-destructive" : "text-muted-foreground")}><Parts parts={note} /></div>}
+                       {note.length > 0 && <div className={cn("text-xs", isBounced(e) || isPartlyBounced(e) ? "font-medium text-destructive" : "text-muted-foreground")}><Parts parts={note} /></div>}
                      </td>
                      <td className="px-3 py-2 text-xs">
                        <div>{pi.first || "—"}</div>

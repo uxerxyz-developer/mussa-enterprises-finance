@@ -1062,14 +1062,16 @@ html[data-vt]::view-transition-group(theme-line) { z-index: 2; }
   --tre-orb-b: 36%;
 }
 .dark {
-  --tre-tile-bg: color-mix(in oklab, var(--treasury-foreground) 8%, transparent);
-  --tre-tile-border: color-mix(in oklab, var(--treasury-foreground) 15%, transparent);
+  /* Opaque, theme-matched (not just a transparent tint) so the corner glow below is masked by every
+     tile, the same way the light theme's near-solid white tiles already mask it. */
+  --tre-tile-bg: color-mix(in oklab, var(--tre-2) 90%, white 10%);
+  --tre-tile-border: color-mix(in oklab, white 14%, var(--tre-2));
   --tre-tile-shadow: none;
   --tre-orb-cash: oklch(0.72 0.19 163);
   --tre-orb-bank: oklch(0.70 0.17 232);
   --tre-orb-recv: oklch(0.80 0.18 84);
-  --tre-orb-a: 42%;
-  --tre-orb-b: 33%;
+  --tre-orb-a: 38%;
+  --tre-orb-b: 30%;
 }
 .treasury-surface {
   color: var(--treasury-foreground);
